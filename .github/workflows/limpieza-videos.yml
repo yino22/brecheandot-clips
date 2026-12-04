@@ -1,0 +1,35 @@
+name: Limpieza de videos viejos
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Delete videos older than 48 hours
+        run: |
+          NOW=$(date +%s)
+          CUTOFF=$((NOW - 172800))
+          find . -type f -not -path "./.git/*" \( -iname "*.mp4" -o -iname "*.mov" -o -iname "*.m4v" -o -iname "*.webm" \) -print0 | while IFS= read -r -d '' FILE; do
+            LAST_COMMIT=$(git log -1 --format=%ct -- "$FILE")
+            if [ -n "$LAST_COMMIT" ] && [ "$LAST_COMMIT" -lt "$CUTOFF" ]; then
+              echo "Deleting old video: $FILE (last commit $LAST_COMMIT, cutoff $CUTOFF)"
+              git rm -- "$FILE"
+            fi
+          done
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git commit -m "Limpieza automática de videos viejos"
+            git push
+          else
+            echo "No videos older than 48 hours to delete."
+          fi
